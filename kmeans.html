@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>K-Means Clustering Demo</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --text: #1e293b;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            background: var(--card);
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+            max-width: 800px;
+            width: 100%;
+        }
+
+        h1 { margin-top: 0; font-weight: 600; font-size: 1.5rem; }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            padding: 8px 16px;
+            border-radius: 6px;
+            border: none;
+            cursor: pointer;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:hover { background: #1d4ed8; }
+        .btn-secondary { background: #e2e8f0; color: var(--text); }
+        .btn-secondary:hover { background: #cbd5e1; }
+
+        #canvas-container {
+            position: relative;
+            background: #fff;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            overflow: hidden;
+            cursor: crosshair;
+        }
+
+        canvas { display: block; }
+
+        .status {
+            margin-top: 15px;
+            font-size: 0.9rem;
+            color: #64748b;
+            display: flex;
+            justify-content: space-between;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>K-Means Clustering Interactive Demo</h1>
+    
+    <div class="controls">
+        <button class="btn-secondary" onclick="generateData()">New Random Data</button>
+        <button class="btn-secondary" onclick="initCentroids()">Reset Centroids</button>
+        <button class="btn-primary" onclick="step()">Next Step</button>
+        <span style="display: flex; align-items: center; gap: 5px;">
+            Clusters (K): 
+            <input type="number" id="kInput" value="3" min="1" max="8" style="width: 40px; padding: 4px;">
+        </span>
+    </div>
+
+    <div id="canvas-container">
+        <canvas id="kmeansCanvas" width="740" height="400"></canvas>
+    </div>
+
+    <div class="status">
+        <div id="stepInfo">Status: Ready. Click 'Next Step' to begin.</div>
+        <div id="convergenceInfo"></div>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('kmeansCanvas');
+    const ctx = canvas.getContext('2d');
+    const kInput = document.getElementById('kInput');
+    const stepInfo = document.getElementById('stepInfo');
+    
+    let points = [];
+    let centroids = [];
+    let state = 'ASSIGN'; // ASSIGN or UPDATE
+    const colors = ['#ef4444', '#22c55e', '#3b82f6', '#eab308', '#a855f7', '#06b6d4', '#f97316', '#ec4899'];
+
+    function generateData() {
+        points = [];
+        const numPoints = 150;
+        // Generate Gaussian-ish clusters for better visualization
+        for (let i = 0; i < 5; i++) {
+            const centerX = Math.random() * canvas.width;
+            const centerY = Math.random() * canvas.height;
+            for (let j = 0; j < numPoints / 5; j++) {
+                points.push({
+                    x: centerX + (Math.random() - 0.5) * 150,
+                    y: centerY + (Math.random() - 0.5) * 150,
+                    label: -1
+                });
+            }
+        }
+        initCentroids();
+    }
+
+    function initCentroids() {
+        const k = parseInt(kInput.value);
+        centroids = [];
+        for (let i = 0; i < k; i++) {
+            centroids.push({
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height,
+                color: colors[i % colors.length]
+            });
+        }
+        points.forEach(p => p.label = -1);
+        state = 'ASSIGN';
+        stepInfo.innerText = "Centroids initialized. Click 'Next Step' to assign points.";
+        draw();
+    }
+
+    function getDistance(p1, p2) {
+        return Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+    }
+
+    function step() {
+        if (state === 'ASSIGN') {
+            // Assign each point to the closest centroid
+            points.forEach(p => {
+                let minDist = Infinity;
+                centroids.forEach((c, index) => {
+                    const dist = getDistance(p, c);
+                    if (dist < minDist) {
+                        minDist = dist;
+                        p.label = index;
+                    }
+                });
+            });
+            state = 'UPDATE';
+            stepInfo.innerText = "Points assigned to nearest centroid. Next: Move centroids.";
+        } else {
+            // Move centroids to the mean of their assigned points
+            centroids.forEach((c, index) => {
+                const assignedPoints = points.filter(p => p.label === index);
+                if (assignedPoints.length > 0) {
+                    const meanX = assignedPoints.reduce((sum, p) => sum + p.x, 0) / assignedPoints.length;
+                    const meanY = assignedPoints.reduce((sum, p) => sum + p.y, 0) / assignedPoints.length;
+                    
+                    // Simple animation-like transition would happen here in a real loop, 
+                    // for now we update instantly
+                    c.x = meanX;
+                    c.y = meanY;
+                }
+            });
+            state = 'ASSIGN';
+            stepInfo.innerText = "Centroids moved to cluster centers. Next: Re-assign points.";
+        }
+        draw();
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Draw points
+        points.forEach(p => {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+            ctx.fillStyle = p.label === -1 ? '#cbd5e1' : centroids[p.label].color;
+            ctx.fill();
+            ctx.globalAlpha = 0.2;
+            if (p.label !== -1) {
+                ctx.strokeStyle = centroids[p.label].color;
+                ctx.stroke();
+            }
+            ctx.globalAlpha = 1.0;
+        });
+
+        // Draw centroids
+        centroids.forEach(c => {
+            ctx.beginPath();
+            ctx.arc(c.x, c.y, 10, 0, Math.PI * 2);
+            ctx.fillStyle = c.color;
+            ctx.fill();
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            
+            // Add a crosshair look to centroid
+            ctx.beginPath();
+            ctx.moveTo(c.x - 15, c.y);
+            ctx.lineTo(c.x + 15, c.y);
+            ctx.moveTo(c.x, c.y - 15);
+            ctx.lineTo(c.x, c.y + 15);
+            ctx.strokeStyle = c.color;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        });
+    }
+
+    // Initialize
+    generateData();
+
+</script>
+
+</body>
+</html>
